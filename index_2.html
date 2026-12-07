@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TRF Bear Hive Planner</title>
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
+<style>
+/* VOICE everyday, a working tool
+   IDEA a ski-patrol piste map: white snow, two coloured runs, signage lettering
+   PICTURE the hive itself, tile by tile
+   COLOUR snow white, spruce for trap 1, piste red for trap 2
+   TYPE Barlow Condensed + Barlow
+   LAYOUT title, controls, full-width map, then two lists */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#101a1c);--ink:light-dark(#14272b,#eaf3f3);--mut:light-dark(#4b6166,#a5babd);--snow:light-dark(#e3eff2,#18282c);--line:light-dark(#c3d6da,#2c4248);--a:light-dark(#0b6b62,#1c9486);--a2:light-dark(#7dbcb3,#17655d);--a3:light-dark(#c4e2dd,#1b403d);--b:light-dark(#c2233a,#d8475b);--b2:light-dark(#ec9aa5,#8c2d3b);--b3:light-dark(#f8d5da,#4a242b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+.w{max-width:1240px;margin:auto;padding:24px max(16px,3vw)}
+h1,h2{font-family:"Barlow Condensed",Impact,sans-serif;font-weight:700;line-height:1.05;margin:0;text-wrap:balance}
+h1{font-size:clamp(32px,5vw,46px)}h2{font-size:26px}p{margin:8px 0;max-width:68ch}
+button,input{font:500 16px Barlow,system-ui,sans-serif;color:inherit;min-height:44px;border:1px solid var(--mut);border-radius:6px;background:var(--bg);padding:0 12px}
+button{cursor:pointer}button:hover{background:var(--snow)}button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+:focus-visible{outline:3px solid var(--b);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<div class="w" style="padding-bottom:12px">
+<h1>Put the heavy hitters on the traps</h1>
+<p id="lead"></p>
+<style>
+.bar{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:end;margin-top:14px}
+.bar>div{display:flex;gap:6px;align-items:end}.bar label{display:block;font-size:14px;color:var(--mut)}.bar input[type=number]{width:84px;display:block}.bar #q{width:170px;display:block}
+.msg{font-size:14px;color:var(--mut);margin:10px 0 0;min-height:21px}
+</style>
+<div class="bar">
+<div role="group" aria-label="Layout"><button id="vn" aria-pressed="true">New hive</button><button id="vo" aria-pressed="false">Today</button></div>
+<div><label>Shift X<input type="number" id="sx" min="-3" max="3"></label><label>Shift Y<input type="number" id="sy" min="-3" max="3"></label></div>
+<div><label>Find a chief<input id="q" autocomplete="off" type="search"></label></div>
+<div><button id="sg">Swap groups</button><button id="bl" aria-pressed="false">Block tiles</button><button id="un">Undo</button><button id="rs">Reset</button></div>
+<div><button data-c="0">Copy Trap 1 list</button><button data-c="1">Copy Trap 2 list</button></div>
+<div><button id="lk">Copy link</button><button id="pf">Copy plan file</button></div>
+</div>
+<p class="msg" id="msg" role="status"></p>
+<p id="df" hidden><button id="db">Open my last draft</button></p>
+</div>
+<style>
+.snow{background:var(--snow);padding:12px max(8px,2vw)}.snow svg{display:block;margin:auto;max-width:1180px;width:100%}
+svg text{font-family:"Barlow Condensed",sans-serif;font-weight:700;pointer-events:none}svg [data-i]{cursor:pointer}
+.key{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:14px;padding-top:10px}.key span::before{content:"";display:inline-block;width:14px;height:14px;margin-right:6px;vertical-align:-2px;background:var(--c);border:1px solid var(--mut)}
+.pick{position:sticky;bottom:0;background:var(--ink);color:var(--bg);padding:10px max(16px,3vw);display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;z-index:2}.pick[hidden]{display:none}.pick b{font:700 22px "Barlow Condensed",sans-serif}.pick button{background:transparent;border-color:currentColor}.pick button:hover{background:#8884}.pick .go{background:var(--bg);color:var(--ink)}.pick .go:hover{background:var(--snow)}.pick form{display:flex;gap:6px}.pick form[hidden]{display:none}.pick input{width:170px;background:var(--bg);color:var(--ink)}button:disabled{opacity:.45;cursor:default}
+.arm [data-i]:hover{opacity:.75}svg .drag{opacity:.85;pointer-events:none}svg .over rect{stroke:var(--ink);stroke-width:4px}svg{user-select:none;-webkit-user-select:none}
+</style>
+<div class="snow"><svg id="map" role="img" aria-label="Map of cities around the two traps"></svg></div>
+<div class="pick" id="pick" hidden><span><b id="pn"></b> <span id="pt"></span></span><button id="sb" class="go">Swap with…</button><form id="wf" hidden><input id="wn" list="dl" autocomplete="off" aria-label="Name to swap with" placeholder="or type a name"><button id="wg">Swap</button></form><datalist id="dl"></datalist><button id="up">Closer</button><button id="dn">Further out</button><button id="ot">Other trap</button><button id="u2">Undo</button><button id="cl">Close</button></div>
+<div class="w">
+<div class="key"><span style="--c:var(--a)">Trap 1, closest 12</span><span style="--c:var(--a2)">Next 12</span><span style="--c:var(--a3)">Outer</span><span style="--c:var(--b)">Trap 2, closest 12</span><span style="--c:var(--b2)">Next 12</span><span style="--c:var(--b3)">Outer</span><span style="--c:var(--ink)">Flag</span><span style="--c:var(--mut)">Can't build</span><span style="--c:transparent">Dashed, today: city not in TRF</span></div>
+<style>
+.how{margin-top:32px;display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:20px 36px}.how p{margin:4px 0}
+</style>
+<div class="how">
+<div><h2>Sharing your version</h2><p>Copy link gives you a link with your whole plan in it. Whoever opens it sees your version and can change it, then send back their own link. Your copy doesn't change.</p></div>
+<div><h2>Making it official</h2><p>Press Copy plan file, open plan.json in the GitHub repository, replace everything in it and commit. After GitHub Pages updates, everyone who opens the plain address sees that plan.</p></div>
+<div><h2>Swapping people</h2><p>With a mouse, drag one chief onto another. On a phone, tap a chief, press Swap with…, then tap the other one. It works across traps. To bring in someone new, type a name that isn't on the list and they take over the spot.</p></div>
+<div><h2>How chiefs are ranked</h2><p>The average of two ranks inside TRF: power, and Labyrinth score where the chief is in the state's top 100 (33 are). Everyone else shares the rank below them on Labyrinth.</p></div>
+<div><h2>How traps are assigned</h2><p>Each chief stays with the trap their city is nearest to today. Today's southern trap is taken as Trap 2 and the northern one as Trap 1. If that's backwards, press Swap groups. For one chief, use Other trap. Phenix¹ and Phenix³ weren't on the map and are placed at Trap 2.</p></div>
+<div><h2>Coordinates</h2><p>Shift is added to WoS Oracle's numbers to match the game. It starts at 1, 1 because that fits the Trap 1 spot of 458, 673. Pick your own city and compare its Today spot with the game. If they differ, change the shift.</p></div>
+</div></div>
+<script>
+{
+const solid=[[457,622,1],[452,629,1],[467,629,1],[468,614,1],[451,612,1],[458,607,1],[451,603,1],[437,606,1],[482,610,1],[438,632,1],[476,638,1],[459,643,1],[467,648,1],[449,649,1],[455,650,1],[475,651,1],[483,643,1],[447,624,3],[473,629,3],[477,608,1],[484,615,1],[477,622,1],[483,622,1],[476,629,1],[483,629,1],[483,636,1],[482,643,1]];
+const solidNew=[[467, 648, 1], [449, 649, 1], [455, 650, 1], [475, 651, 1], [441, 653, 1], [476, 657, 1], [468, 659, 1], [479, 663, 1], [440, 664, 1], [471, 667, 1], [472, 674, 1], [457, 680, 1], [467, 680, 1], [448, 685, 1], [459, 643, 1]];
+const flagsNew=[[460, 645], [452, 646], [467, 646], [456, 649], [450, 652], [463, 652], [446, 654], [456, 654], [454, 655], [458, 655], [450, 657], [453, 657], [459, 657], [454, 659], [458, 659], [466, 659], [447, 660], [456, 660], [469, 661], [466, 662], [469, 662], [449, 663], [456, 663], [461, 663], [468, 663], [466, 666], [448, 669], [457, 669], [455, 670], [459, 670], [444, 672], [451, 672], [454, 672], [460, 672], [463, 672], [455, 674], [459, 674], [457, 675], [448, 676], [457, 677], [471, 678], [464, 679], [455, 681], [462, 681], [448, 683], [469, 685]];
+const key=(x,y)=>x+','+y;
+const cells=(x,y,s)=>{const r=[];for(let i=0;i<s;i++)for(let j=0;j<s;j++)r.push(key(x+i,y+j));return r};
+// trap t is its centre tile; a city is named by its lower corner and measured from its own centre
+const dist=(x,y,t)=>Math.hypot(x+.5-t[0],y+.5-t[1]);
+function plan(people,traps,blocked,flags=flagsNew){
+  const used=new Set(blocked);
+  for(const [x,y,s] of solidNew)for(const c of cells(x,y,s))used.add(c);
+  for(const f of flags)used.add(key(...f));
+  for(const t of traps)for(const c of cells(t[0]-1,t[1]-1,3))used.add(c);
+  const cand=traps.map((t,k)=>{const a=[];for(let x=t[0]-22;x<=t[0]+21;x++)for(let y=t[1]-22;y<=t[1]+21;y++){const d=dist(x,y,t);a.push([d,(Math.atan2(y+.5-t[1],x+.5-t[0])+7)%6.2832,x,y])}return a.sort((p,q)=>p[0]-q[0]||p[1]-q[1])});
+  const todo=[0,1].map(k=>people.filter(c=>c.t===k)),at=[0,0],out=[];
+  while(at[0]<todo[0].length||at[1]<todo[1].length)for(const k of [0,1]){
+    if(at[k]>=todo[k].length)continue;
+    const s=cand[k].find(q=>{const c=cells(q[2],q[3],2);return c.every(z=>!used.has(z))});
+    if(!s)return null;
+    for(const z of cells(s[2],s[3],2))used.add(z);
+    out.push({...todo[k][at[k]],nx:s[2],ny:s[3],d:s[0],r:++at[k]});
+  }
+  return {out,flags};
+}
+
+const C0=[{"id":"122817215","n":"JeanieBeanie","p":2042,"l":2163,"x":454,"y":626},{"id":"147253228","n":"BohHumBug","p":1536,"l":2170,"x":463,"y":624},{"id":"128542920","n":"GA Sport","p":1853,"l":2092,"x":463,"y":630},{"id":"149825515","n":"Strattus Maximus","p":1389,"l":2109,"x":456,"y":628},{"id":"211996348","n":"Bulsi","p":1220,"l":1959,"x":461,"y":628},{"id":"201509441","n":"Emm","p":1259,"l":1911,"x":456,"y":633},{"id":"149268248","n":"Jen","p":1188,"l":2009,"x":463,"y":635},{"id":"205290831","n":"AlienMr","p":1196,"l":1937,"x":466,"y":615},{"id":"203652506","n":"Esther","p":1235,"l":1884,"x":456,"y":635},{"id":"154715939","n":"Lylia","p":1150,"l":2081,"x":466,"y":620},{"id":"216821619","n":"Duc","p":1279,"l":1837,"x":465,"y":630},{"id":"161693557","n":"Santa Snoopy","p":1151,"l":1949,"x":461,"y":614},{"id":"201335907","n":"Matt","p":1162,"l":1913,"x":466,"y":622},{"id":"202538057","n":"Thadrik","p":1115,"l":2033,"x":456,"y":630},{"id":"209215431","n":"Hedvig","p":1185,"l":1868,"x":458,"y":635},{"id":"209264583","n":"Apollo","p":1244,"l":1816,"x":463,"y":639},{"id":"149609139","n":"Aussie Bloke","p":1202,"l":1834,"x":452,"y":625},{"id":"204168148","n":"EggNog","p":1116,"l":1936,"x":463,"y":626},{"id":"202689454","n":"JakeTheMadSnake","p":1150,"l":1875,"x":458,"y":628},{"id":"201427003","n":"Volkan","p":1173,"l":1830,"x":464,"y":622},{"id":"128870863","n":"Ace McGee","p":1097,"l":1878,"x":463,"y":628},{"id":"167095812","n":"Choupi Phenix","p":1129,"l":1832,"x":461,"y":622},{"id":"208084716","n":"RoseA","p":1052,"l":1904,"x":454,"y":637},{"id":"128358927","n":"persephone","p":1183,"l":1748,"x":461,"y":624},{"id":"213143486","n":"Donkey Kong","p":1086,"l":1855,"x":457,"y":615},{"id":"204340576","n":"NotHim","p":921,"l":1901,"x":469,"y":635},{"id":"155380757","n":"Vienz ᭄༊","p":1087,"l":1762,"x":464,"y":615},{"id":"203234210","n":"0X1=Myu","p":1048,"l":1822,"x":459,"y":620},{"id":"117132980","n":"BOM BOM","p":1034,"l":1784,"x":461,"y":637},{"id":"203179948","n":"Gait","p":901,"l":1836,"x":466,"y":617},{"id":"209296736","n":"GUNSANMAN","p":1224,"l":0,"x":459,"y":613},{"id":"210011546","n":"Gon 先生","p":901,"l":1816,"x":459,"y":611},{"id":"229432541","n":"Danny","p":860,"l":1771,"x":463,"y":633},{"id":"183325851","n":"Henkatron2000","p":1146,"l":0,"x":456,"y":626},{"id":"208008138","n":"Fried Elf","p":1122,"l":0,"x":461,"y":643},{"id":"214818273","n":"Sealian","p":1104,"l":0,"x":461,"y":635},{"id":"152455004","n":"Meda","p":1094,"l":0,"x":470,"y":626},{"id":"156515965","n":"Agciakk","p":1073,"l":0,"x":461,"y":639},{"id":"137265648","n":"Nibero_plant","p":1055,"l":0,"x":459,"y":622},{"id":"207773056","n":"HM 207773056","p":1050,"l":0,"x":456,"y":639},{"id":"213780013","n":"Hollow Knight","p":709,"l":1800,"x":461,"y":641},{"id":"217447738","n":"Thunder","p":1048,"l":0,"x":458,"y":626},{"id":"159122515","n":"JeanBelline","p":1017,"l":0,"x":450,"y":623},{"id":"207925768","n":"Dradon","p":1016,"l":0,"x":465,"y":633},{"id":"218129368","n":"alyxandra","p":996,"l":0,"x":454,"y":633},{"id":"172810012","n":"1jaman","p":995,"l":0,"x":458,"y":639},{"id":"166821667","n":"Artubos","p":979,"l":0,"x":465,"y":639},{"id":"154813876","n":"5ERGII","p":963,"l":0,"x":450,"y":627},{"id":"117774459","n":"Gemi","p":940,"l":0,"x":468,"y":618},{"id":"128851657","n":"MarniaBear","p":919,"l":0,"x":457,"y":613},{"id":"173405839","n":"Boss Baby X","p":909,"l":0,"x":470,"y":618},{"id":"201607307","n":"Janker","p":902,"l":0,"x":465,"y":624},{"id":"202095586","n":"METE FH","p":887,"l":0,"x":463,"y":637},{"id":"206429556","n":"@MASYA°°°","p":876,"l":0,"x":467,"y":639},{"id":"217981204","n":"Norman","p":849,"l":0,"x":454,"y":635},{"id":"175273641","n":"ATLAS 10","p":846,"l":0,"x":467,"y":631},{"id":"152213786","n":"A͞y͞c͞e͞ʕ˖͜͡˖ʔ","p":841,"l":0,"x":468,"y":620},{"id":"220612451","n":"MRtiaitiai","p":833,"l":0,"x":467,"y":635},{"id":"151258956","n":"Sharten_On_U","p":821,"l":0,"x":457,"y":620},{"id":"171063887","n":"Swamp Thing","p":804,"l":0,"x":470,"y":620},{"id":"296275542","n":"˚ʚïɞ˚˖ FO˖˚ʚïɞ˚","p":800,"l":0,"x":457,"y":617},{"id":"223291255","n":"Mini GA Sport","p":799,"l":0,"x":450,"y":631},{"id":"213615732","n":"ChristmasGoose","p":797,"l":0,"x":468,"y":622},{"id":"220111915","n":"Boudicca","p":782,"l":0,"x":456,"y":637},{"id":"203373601","n":"Diggle_Pops","p":782,"l":0,"x":457,"y":624},{"id":"206921155","n":"Snowbear Sid","p":781,"l":0,"x":468,"y":624},{"id":"118458909","n":"HoZzA","p":777,"l":0,"x":452,"y":637},{"id":"210774009","n":"MªṚĶĤºṚ","p":765,"l":0,"x":458,"y":637},{"id":"212232183","n":"Ewelin","p":764,"l":0,"x":452,"y":631},{"id":"157038860","n":"Jackmarmitta","p":763,"l":0,"x":452,"y":635},{"id":"151018235","n":"Lord Valisysᴳᴵᴺ","p":763,"l":0,"x":465,"y":628},{"id":"444515283","n":"Pretty in pink","p":752,"l":0,"x":452,"y":627},{"id":"206757808","n":"Salted fish","p":704,"l":0,"x":465,"y":637},{"id":"127068771","n":"Lord XB70","p":685,"l":0,"x":454,"y":639},{"id":"251358913","n":"Eline","p":682,"l":0,"x":459,"y":615},{"id":"202705042","n":"Howl","p":680,"l":0,"x":464,"y":613},{"id":"154322564","n":"Smooty McGee","p":669,"l":0,"x":470,"y":628},{"id":"206511958","n":"VOLKAN WOC","p":642,"l":0,"x":451,"y":639},{"id":"212288927","n":"Astra","p":628,"l":0,"x":461,"y":612},{"id":"281434630","n":"Artemisia","p":621,"l":0,"x":456,"y":641},{"id":"190037305","n":"King of North","p":597,"l":0,"x":459,"y":624},{"id":"173488189","n":"Pintoo","p":594,"l":0,"x":469,"y":637},{"id":"184537329","n":"LayYo","p":585,"l":0,"x":452,"y":633},{"id":"214315374","n":"Brightstar","p":578,"l":0,"x":459,"y":617},{"id":"327208273","n":"ZBC","p":550,"l":0,"x":473,"y":635},{"id":"163743797","n":"StrattoJnr","p":531,"l":0,"x":450,"y":621},{"id":"214409318","n":"Adem SÖNMEZ","p":517,"l":0,"x":465,"y":635},{"id":"209394838","n":"ZonicSwe","p":502,"l":0,"x":450,"y":636},{"id":"172505053","n":"Shunt reactor","p":472,"l":0,"x":461,"y":626},{"id":"203065252","n":"ChiefPassingTime","p":449,"l":0,"x":465,"y":626},{"id":"205807225","n":"MiniMattˢᵒᵒᵒ","p":444,"l":0,"x":471,"y":624},{"id":"201424329","n":"Curly Ducky","p":441,"l":0,"x":471,"y":635},{"id":"201973650","n":"FrostVortex","p":429,"l":0,"x":464,"y":641},{"id":"203653807","n":"SuperCiput","p":264,"l":0,"x":455,"y":617},{"id":"445076366","n":"Stronk Thaddeus","p":110,"l":0,"x":448,"y":622},{"id":"224608681","n":"Phenix¹","p":67,"l":0,"x":null,"y":null},{"id":"572662697","n":"Baby Matt","p":66,"l":0,"x":442,"y":630},{"id":"605593235","n":"Phenix³","p":33,"l":0,"x":null,"y":null}];
+const flagsNow=[[463,609],[463,613],[456,614],[463,616],[461,617],[465,617],[457,619],[460,619],[466,619],[461,621],[465,621],[463,622],[470,622],[472,615],[470,608],[446,625],[454,625],[460,626],[469,627],[467,628],[460,629],[458,630],[462,630],[447,632],[454,632],[463,632],[466,632],[458,634],[462,634],[473,634],[460,635],[476,636],[447,637],[460,638],[453,639],[469,639]];
+const guests=[[454,628,'STØRM'],[454,630,'Erikcsa'],[457,611,'Moccaᴹ'],[466,613,'ShaquilleOatmeal'],[468,616,'PS2 Hagrid']];
+const NOW=[[460,632],[463,619]],NEW=[[457,672],[456,657]],$=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),KEY='trf-bear-hive-2';
+for(const c of C0){c.t0=c.x==null?1:dist(c.x,c.y,NOW[0])<dist(c.x,c.y,NOW[1])?0:1;c.d0=c.x==null?null:dist(c.x,c.y,NOW[c.t0])}
+const fresh=()=>({sh:[1,1],ord:C0.map(c=>c.id),sw:{},bk:[],nm:{}});
+let S=fresh(),view='n',sel=null,block=false,P=null;
+const gx=x=>x+S.sh[0],gy=y=>y+S.sh[1];
+S.nm=S.nm||{};
+let last=JSON.stringify(S),arm=false,asNew=false;const hist=[];
+const here=s=>location.href.split('#')[0]+'#p='+enc(s);
+const store=()=>{try{localStorage.setItem(KEY,enc(S))}catch(e){}try{history.replaceState(null,'','#p='+enc(S))}catch(e){}};
+
+// the plan as a short code: list check, shift, order, changed traps, then blocked tiles and replaced names
+const sum=C0.reduce((h,c)=>[...c.id].reduce((q,d)=>(q*31+d.charCodeAt(0))%65521,h),7);
+const b64=u=>btoa(String.fromCharCode(...u)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const enc=s=>{const ix=i=>C0.findIndex(c=>c.id===i),sw=new Array(Math.ceil(C0.length/8)).fill(0);C0.forEach((c,i)=>{if(s.sw[c.id])sw[i>>3]|=1<<(i&7)});
+  const nm=Object.entries(s.nm).map(([i,n])=>[ix(i),n]),x=s.bk.length||nm.length?JSON.stringify([s.bk,nm]):'';
+  return b64([sum>>8,sum&255,s.sh[0]+3,s.sh[1]+3,...s.ord.map(ix),...sw,...new TextEncoder().encode(x)])};
+const dec=k=>{try{const u=Uint8Array.from(atob(String(k).replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0)),n=C0.length,w=Math.ceil(n/8);
+  if(u.length<4+n+w||(u[0]<<8|u[1])!==sum||u[2]>6||u[3]>6)return null;const o=[...u.slice(4,4+n)];if(new Set(o).size!==n||o.some(i=>i>=n))return null;
+  const s={sh:[u[2]-3,u[3]-3],ord:o.map(i=>C0[i].id),sw:{},bk:[],nm:{}};C0.forEach((c,i)=>{if(u[4+n+(i>>3)]>>(i&7)&1)s.sw[c.id]=true});
+  const x=u.slice(4+n+w);if(x.length){const [b,m]=JSON.parse(new TextDecoder().decode(x));s.bk=b.filter(q=>/^\d{1,4},\d{1,4}$/.test(q)).slice(0,400);for(const [i,v] of m)if(C0[i])s.nm[C0[i].id]=String(v).slice(0,30)}
+  return s}catch(e){return null}};
+const copy=async(b,t)=>{const l=b.textContent;try{await navigator.clipboard.writeText(t);b.textContent='Copied'}catch(e){b.textContent="Couldn't copy"}setTimeout(()=>b.textContent=l,1600)};
+const save=()=>{const n=JSON.stringify(S);if(n!==last){hist.push(last);last=n}store()};
+const undo=()=>{if(!hist.length)return;last=hist.pop();S=JSON.parse(last);arm=false;store();all('Undone.')};
+const people=()=>S.ord.map(i=>{const c=C0.find(q=>q.id===i);const t=S.sw[i]?1-c.t0:c.t0;return S.nm[i]?{...c,t,n:S.nm[i],p:0,l:0,x:null,y:null,d0:null}:{...c,t}});
+const avg=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:0,f1=n=>n.toFixed(1);
+function compute(){P=plan(people(),NEW,S.bk)}
+function draw(){
+  const s=$('map'),W=s.clientWidth||700,old=view==='o';
+  if(!P){s.innerHTML='';s.setAttribute('height',80);return}
+  const traps=old?NOW:NEW,list=old?P.out.map(c=>({...c,...C0.find(q=>q.id===c.id)})).filter(c=>c.x!=null).map(c=>({...c,nx:c.x,ny:c.y})):P.out;
+  const fl=old?flagsNow:flagsNew,sol=old?solid:solidNew,X=list.map(c=>c.nx),Y=list.map(c=>c.ny);
+  const x0=Math.min(...X)-1,x1=Math.max(...X)+3,y0=Math.min(...Y)-1,y1=Math.max(...Y)+3,L=30,u=(W-L)/(x1-x0),H=u*(y1-y0)+22;
+  const px=x=>L+(x-x0)*u,py=(y,z)=>(y1-y-z)*u,box=(x,y,z,a)=>`<rect x="${px(x)+1}" y="${py(y,z)+1}" width="${z*u-2}" height="${z*u-2}" rx="${Math.min(4,u/6)}" ${a}/>`;
+  let h='';
+  for(let x=Math.ceil(gx(x0)/5)*5-S.sh[0];x<x1;x+=5)if(x>=x0)h+=`<line x1="${px(x)}" x2="${px(x)}" y1="0" y2="${H-22}" stroke="var(--line)"/><text x="${px(x)+u/2}" y="${H-5}" font-size="13" text-anchor="middle" fill="var(--mut)">${gx(x)}</text>`;
+  for(let y=Math.ceil(gy(y0)/5)*5-S.sh[1];y<y1;y+=5)if(y>=y0)h+=`<line y1="${py(y,0)}" y2="${py(y,0)}" x1="${L}" x2="${W}" stroke="var(--line)"/><text x="${L-4}" y="${py(y,.5)+4}" font-size="13" text-anchor="end" fill="var(--mut)">${gy(y)}</text>`;
+  const inside=(x,y)=>x>=x0&&x<x1&&y>=y0&&y<y1;
+  for(const [x,y,z] of sol)if(inside(x,y)&&inside(x+z-1,y+z-1))h+=box(x,y,z,'fill="var(--mut)" opacity=".55"');
+  if(!old)for(const k of S.bk){const [x,y]=k.split(',').map(Number);if(inside(x,y))h+=box(x,y,1,'fill="var(--mut)"')}
+  for(const [x,y] of fl)if(inside(x,y))h+=box(x,y,1,'fill="var(--ink)"');
+  if(old)for(const [x,y,n] of guests)if(inside(x,y))h+=box(x,y,2,'fill="none" stroke="var(--mut)" stroke-dasharray="4 3"')+`<title>${n}</title>`;
+  traps.forEach((t,k)=>{h+=box(t[0]-1,t[1]-1,3,`fill="var(--bg)" stroke="var(--${'ab'[k]})" stroke-width="3"`)+`<text x="${px(t[0]+.5)}" y="${py(t[1],.5)+u*.25}" font-size="${Math.max(13,u*.85)}" text-anchor="middle" fill="var(--ink)">Trap ${k+1}</text>`});
+  for(const c of list){const g=c.r<=12?'':c.r<=24?'2':'3',z=2*u,cx=px(c.nx)+u,cy=py(c.ny,2)+u,ink=g===''?'#fff':g==='2'?'light-dark(#10211f,#fff)':'var(--ink)',on=sel===c.id;
+    h+=`<g data-i="${c.id}"><title>${esc(c.n)}</title>${box(c.nx,c.ny,2,`fill="var(--${'ab'[c.t]}${g})" stroke="${on?'var(--ink)':'none'}" stroke-width="${on?4:0}"`)}`;
+    if(z>=56){const m=Math.floor(z/9),a=[...c.n];h+=`<text x="${cx}" y="${cy-1}" font-size="${z*.3}" text-anchor="middle" style="fill:${ink}">${c.r}</text><text x="${cx}" y="${cy+z*.27}" font-size="13" text-anchor="middle" style="fill:${ink}">${esc(a.length>m?a.slice(0,m-1).join('')+'…':c.n)}</text>`}
+    else h+=`<text x="${cx}" y="${cy+z*.18}" font-size="${Math.max(11,z*.5)}" text-anchor="middle" style="fill:${ink}">${c.r}</text>`;
+    h+='</g>'}
+  s.setAttribute('height',H);s.innerHTML=h;s._t=e=>{const b=s.getBoundingClientRect();return[Math.floor((e.clientX-b.left-L)/u)+x0,Math.ceil(y1-(e.clientY-b.top)/u)-1]};
+}
+function picked(note){const c=P&&P.out.find(q=>q.id===sel);if(!c)arm=false;$('pick').hidden=!c;$('map').classList.toggle('arm',arm);$('un').disabled=$('u2').disabled=!hist.length;if(!c)return;
+  $('pn').textContent=arm?'Who should '+c.n+' swap with?':c.n;$('wf').hidden=!arm;$('sb').textContent=arm?'Cancel':'Swap with…';for(const i of ['up','dn','ot','u2','cl'])$(i).hidden=arm;
+  $('pt').textContent=arm?'Tap them on the map.':(note?note+' ':'')+`Trap ${c.t+1}, #${c.r}. ${c.p?c.p.toLocaleString('en')+'M power'+(c.l?', Labyrinth '+c.l:'')+'. Today '+(c.x==null?'not on the map':gx(c.x)+', '+gy(c.y)):'New chief, no stats'}. New spot ${gx(c.nx)}, ${gy(c.ny)}.`}
+// two chiefs trade rank and trap, so each takes exactly the other's tile
+function swap(a,b){const A=P.out.find(c=>c.id===a),B=P.out.find(c=>c.id===b);if(!A||!B||a===b)return;
+  const i=S.ord.indexOf(a),j=S.ord.indexOf(b);S.ord[i]=b;S.ord[j]=a;if(A.t!==B.t){S.sw[a]=!S.sw[a];S.sw[b]=!S.sw[b]}
+  arm=false;sel=a;view='n';save();all(`Swapped ${A.n} and ${B.n}.`)}
+function choose(id){if(arm&&id&&id!==sel)return swap(sel,id);if(arm&&!id)return;sel=id;draw();picked()}
+function msg(t){const m=[];if(!P)m.push('Not enough free tiles around the traps. Unblock some.');else{if(block)m.push('Tap tiles on the map to block or unblock them.')}
+  $('msg').textContent=t||m.join(' ')}
+function all(t){compute();['sx','sy'].forEach((i,k)=>{if(document.activeElement!==$(i))$(i).value=S.sh[k]});
+  $('vn').setAttribute('aria-pressed',view==='n');$('vo').setAttribute('aria-pressed',view==='o');$('bl').setAttribute('aria-pressed',block);draw();picked(t);msg(t);if(P)$('dl').innerHTML=P.out.map(c=>`<option value="${esc(c.n)}">`).join('');
+  if(P){const g=P.out.filter(c=>c.r<=12&&c.d0!=null);$('lead').textContent=`Built around the flags and mines already in place. The 12 chiefs closest to each trap go from ${f1(avg(g.map(c=>c.d0)))} tiles out on average today to ${f1(avg(g.map(c=>c.d)))}, and the whole alliance from ${f1(avg(P.out.filter(c=>c.d0!=null).map(c=>c.d0)))} to ${f1(avg(P.out.map(c=>c.d)))}.`}}
+$('vn').onclick=()=>{view='n';all()};$('vo').onclick=()=>{view='o';block=false;all()};
+$('bl').onclick=()=>{block=!block;view='n';all()};$('rs').onclick=()=>{S=JSON.parse(JSON.stringify(off));$('q').value='';sel=null;block=false;save();all('Back to the official plan.')};
+['sx','sy'].forEach((i,k)=>$(i).oninput=e=>{const v=parseInt(e.target.value,10);if(v>=-3&&v<=3){S.sh[k]=v;save();all()}});
+$('sg').onclick=()=>{for(const c of C0)S.sw[c.id]=!S.sw[c.id];view='n';save();all('Everyone has changed trap.')};
+$('q').oninput=e=>{const v=e.target.value.trim().toLowerCase();const c=v&&C0.find(q=>q.n.toLowerCase().includes(v));sel=c?c.id:null;draw();picked();msg(v&&!c?'No chief by that name.':'')};
+$('map').onclick=e=>{if(block&&view==='n'&&$('map')._t){const k=$('map')._t(e).join(',');S.bk=S.bk.includes(k)?S.bk.filter(q=>q!==k):[...S.bk,k];save();all();return}if(dragged){dragged=false;return}const g=e.target.closest('[data-i]');choose(g?g.dataset.i:null)};
+const step=n=>{const c=P&&P.out.find(q=>q.id===sel);if(!c)return;const o=P.out.find(q=>q.t===c.t&&q.r===c.r+n);if(!o)return;const i=S.ord.indexOf(c.id),j=S.ord.indexOf(o.id);S.ord[i]=o.id;S.ord[j]=c.id;save();all()};
+$('up').onclick=()=>step(-1);$('dn').onclick=()=>step(1);$('ot').onclick=()=>{if(sel){S.sw[sel]=!S.sw[sel];save();all()}};$('un').onclick=$('u2').onclick=undo;
+$('pf').onclick=e=>copy(e.currentTarget,JSON.stringify({plan:enc(S)}));
+$('lk').onclick=e=>copy(e.currentTarget,here(S));
+$('sb').onclick=()=>{arm=!arm;asNew=false;$('wn').value='';$('wg').textContent='Swap';if(view==='o'){view='n';draw()}picked()};
+$('wn').oninput=()=>{asNew=false;$('wg').textContent='Swap'};
+$('wf').onsubmit=e=>{e.preventDefault();const v=$('wn').value.trim(),l=v.toLowerCase();if(!v)return;const ex=P.out.find(c=>c.n.toLowerCase()===l),m=ex?[ex]:P.out.filter(c=>c.n.toLowerCase().includes(l));
+  if(asNew){const o=P.out.find(c=>c.id===sel).n;S.nm[sel]=v.slice(0,30);arm=false;asNew=false;save();all(`${v} replaces ${o}.`);return}
+  if(m.length===1&&m[0].id!==sel)return swap(sel,m[0].id);
+  if(m.length>1){$('pt').textContent='Several match: '+m.slice(0,4).map(c=>c.n).join(', ')+'. Type more of the name.';return}
+  if(m.length){$('pt').textContent="That's the same chief.";return}
+  asNew=true;$('wg').textContent='Replace';$('pt').textContent=`${v} isn't on the list. Press Replace to give them this spot.`};
+let dr=null,dragged=false;const under=e=>{const q=document.elementFromPoint(e.clientX,e.clientY),g=q&&q.closest('#map [data-i]');return g&&g!==dr.g?g:null};
+const drop=()=>{if(!dr)return;dr.g.removeAttribute('transform');dr.g.classList.remove('drag');if(dr.o)dr.o.classList.remove('over');dr=null};
+$('map').addEventListener('pointerdown',e=>{dragged=false;const g=e.target.closest('[data-i]');if(e.pointerType==='touch'||e.button||block||view!=='n'||!g)return;dr={g,x:e.clientX,y:e.clientY,on:false,o:null}});
+addEventListener('pointermove',e=>{if(!dr)return;const x=e.clientX-dr.x,y=e.clientY-dr.y;if(!dr.on){if(Math.hypot(x,y)<6)return;dr.on=true;dr.g.classList.add('drag');dr.g.parentNode.appendChild(dr.g)}
+  dr.g.setAttribute('transform',`translate(${x} ${y})`);const o=under(e);if(o!==dr.o){if(dr.o)dr.o.classList.remove('over');if(o)o.classList.add('over');dr.o=o}});
+addEventListener('pointerup',e=>{if(!dr)return;const on=dr.on,a=dr.g.dataset.i,o=on&&under(e),b=o&&o.dataset.i;drop();if(on){dragged=true;setTimeout(()=>dragged=false,0);if(b)swap(a,b);else draw()}});
+addEventListener('pointercancel',drop);
+$('cl').onclick=()=>{sel=null;draw();picked()};
+document.querySelectorAll('[data-c]').forEach(b=>b.onclick=async()=>{if(!P)return;const k=+b.dataset.c,t=`Trap ${k+1} (${k?'02:00':'20:00'} UTC)\n`+P.out.filter(c=>c.t===k).map(c=>`${c.r}. ${c.n}: ${gx(c.nx)}, ${gy(c.ny)}`).join('\n');try{await navigator.clipboard.writeText(t);b.textContent='Copied'}catch(e){b.textContent="Couldn't copy"}setTimeout(()=>b.textContent=`Copy Trap ${k+1} list`,1600)});
+let off=fresh();const show=(s,m)=>{S=s;last=JSON.stringify(S);hist.length=0;sel=null;arm=false;all(m)};
+const boot=async()=>{const raw=/^#p=(.+)/.exec(location.hash);let bad=false;
+  if(raw){const s=dec(raw[1]);if(s)show(s);else bad=true}
+  try{const q=await fetch('plan.json',{cache:'no-store'});if(q.ok){const s=dec((await q.json()).plan);if(s)off=s;else bad=bad||'file'}}catch(e){}
+  if(hist.length||(raw&&!bad))return;
+  show(JSON.parse(JSON.stringify(off)),bad===true?"That link doesn't match this version of the planner, so this is the official plan.":bad?"plan.json couldn't be read, so this is the original suggestion.":'This is the official plan. Your changes stay in your own link until you share it.');
+  let d=null;try{d=localStorage.getItem(KEY)}catch(e){}const s=d&&dec(d);if(s&&d!==enc(off)){$('df').hidden=false;$('db').onclick=()=>{$('df').hidden=true;show(s,'Your last draft.');store()}}};
+addEventListener('hashchange',()=>{const m=/^#p=(.+)/.exec(location.hash),s=m&&dec(m[1]);if(s&&enc(s)!==enc(S))show(s)});
+all();boot();const ro=new ResizeObserver(()=>{const w=$('map').clientWidth;if(w!==ro.w){ro.w=w;draw()}});ro.observe($('map'));
+}
+</script></body></html>
